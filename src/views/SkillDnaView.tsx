@@ -1,17 +1,51 @@
-import React, { useMemo } from 'react';
-import { ArrowLeftRight, Compass, Dna, Sparkles, Zap } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeftRight,
+  Check,
+  Compass,
+  Dna,
+  Pencil,
+  Plus,
+  Sparkles,
+  X,
+  Zap,
+} from 'lucide-react';
 import { useSkillSwap } from '../context/SkillSwapContext';
 import { getOfferOpenSlots } from '../lib/engine';
 import { SkillCategory } from '../types';
 import { CreditChip, MemberAvatar } from '../components/BrandPrimitives';
 
-const RADAR_AXES: { label: string; category: SkillCategory }[] = [
-  { label: 'Code', category: 'Programming' },
-  { label: 'UI/UX', category: 'Design & UI/UX' },
-  { label: 'Data/AI', category: 'Data & AI' },
-  { label: 'Speaking', category: 'Communication' },
-  { label: 'Media', category: 'Creative Media' },
-  { label: 'Music/Lang', category: 'Music & Languages' },
+const RADAR_AXES: { label: string; category: SkillCategory; keywords: string[] }[] = [
+  {
+    label: 'Code',
+    category: 'Programming',
+    keywords: ['java', 'spring', 'dsa', 'git', 'react', 'typescript', 'code', 'web', 'js', 'oop'],
+  },
+  {
+    label: 'UI/UX',
+    category: 'Design & UI/UX',
+    keywords: ['figma', 'ui', 'ux', 'design', 'auto-layout', 'prototyping', 'portfolio'],
+  },
+  {
+    label: 'Data/AI',
+    category: 'Data & AI',
+    keywords: ['python', 'pandas', 'sql', 'data', 'ai', 'prompt', 'llm', 'ml', 'rag'],
+  },
+  {
+    label: 'Speaking',
+    category: 'Communication',
+    keywords: ['speaking', 'pitch', 'debate', 'storytelling', 'presentation', 'rhetoric'],
+  },
+  {
+    label: 'Media',
+    category: 'Creative Media',
+    keywords: ['davinci', 'video', 'editing', 'color', 'film', 'reel', 'media'],
+  },
+  {
+    label: 'Music/Lang',
+    category: 'Music & Languages',
+    keywords: ['guitar', 'spanish', 'music', 'language', 'acoustic', 'chords', 'french'],
+  },
 ];
 
 interface SkillDnaViewProps {
@@ -19,9 +53,71 @@ interface SkillDnaViewProps {
 }
 
 export const SkillDnaView: React.FC<SkillDnaViewProps> = ({ onBookMatch }) => {
-  const { state, currentMember } = useSkillSwap();
+  const { state, currentMember, updateSkillDna } = useSkillSwap();
 
-  // Calculate 6-axis Teaching & Learning scores for an expressive SVG Skill Radar
+  const [isEditing, setIsEditing] = useState(false);
+  const [draftBio, setDraftBio] = useState(currentMember.bio);
+  const [draftTeaches, setDraftTeaches] = useState<string[]>(currentMember.teachesTags);
+  const [draftWants, setDraftWants] = useState<string[]>(currentMember.wantsToLearnTags);
+  const [newTeachInput, setNewTeachInput] = useState('');
+  const [newWantInput, setNewWantInput] = useState('');
+
+  // Sync draft state whenever user switches demo members
+  useEffect(() => {
+    setIsEditing(false);
+    setDraftBio(currentMember.bio);
+    setDraftTeaches(currentMember.teachesTags);
+    setDraftWants(currentMember.wantsToLearnTags);
+    setNewTeachInput('');
+    setNewWantInput('');
+  }, [currentMember]);
+
+  const handleAddTeachTag = () => {
+    const clean = newTeachInput.trim();
+    if (!clean) return;
+    if (!draftTeaches.some((t) => t.toLowerCase() === clean.toLowerCase())) {
+      setDraftTeaches((prev) => [...prev, clean]);
+    }
+    setNewTeachInput('');
+  };
+
+  const handleAddWantTag = () => {
+    const clean = newWantInput.trim();
+    if (!clean) return;
+    if (!draftWants.some((t) => t.toLowerCase() === clean.toLowerCase())) {
+      setDraftWants((prev) => [...prev, clean]);
+    }
+    setNewWantInput('');
+  };
+
+  const handleSaveDna = () => {
+    const pendingTeach = newTeachInput.trim();
+    const pendingWant = newWantInput.trim();
+    const finalTeaches = pendingTeach ? [...draftTeaches, pendingTeach] : draftTeaches;
+    const finalWants = pendingWant ? [...draftWants, pendingWant] : draftWants;
+
+    const res = updateSkillDna({
+      bio: draftBio,
+      teachesTags: finalTeaches,
+      wantsToLearnTags: finalWants,
+    });
+    if (res.ok) {
+      setNewTeachInput('');
+      setNewWantInput('');
+      setIsEditing(false);
+    }
+  };
+
+  const handleCancelEdit = () => {
+    setDraftBio(currentMember.bio);
+    setDraftTeaches(currentMember.teachesTags);
+    setDraftWants(currentMember.wantsToLearnTags);
+    setNewTeachInput('');
+    setNewWantInput('');
+    setIsEditing(false);
+  };
+
+  // Calculate 6-axis Teaching & Learning scores reacting to offers, bookings, AND Skill DNA tags
   const radarValues = useMemo(() => {
     return RADAR_AXES.map((axis) => {
       const taughtOffers = state.offers.filter(
@@ -34,11 +130,27 @@ export const SkillDnaView: React.FC<SkillDnaViewProps> = ({ onBookMatch }) => {
         (b) => b.learnerId === currentMember.id && b.category === axis.category
       ).length;
 
-      const teachScore = Math.min(100, 28 + taughtOffers * 32 + taughtBookings * 18);
-      const learnScore = Math.min(100, 25 + learnedBookings * 34);
+      const teachTagHits = currentMember.teachesTags.filter((t) =>
+        axis.keywords.some((kw) => t.toLowerCase().includes(kw))
+      ).length;
+      const learnTagHits = currentMember.wantsToLearnTags.filter((t) =>
+        axis.keywords.some((kw) => t.toLowerCase().includes(kw))
+      ).length;
+
+      const teachScore = Math.min(
+        100,
+        22 + taughtOffers * 26 + taughtBookings * 16 + teachTagHits * 18
+      );
+      const learnScore = Math.min(100, 22 + learnedBookings * 28 + learnTagHits * 20);
       return { ...axis, teachScore, learnScore };
     });
-  }, [state.offers, state.bookings, currentMember.id]);
+  }, [
+    state.offers,
+    state.bookings,
+    currentMember.id,
+    currentMember.teachesTags,
+    currentMember.wantsToLearnTags,
+  ]);
 
   // Build SVG polygon points
   const radarPoints = useMemo(() => {
@@ -79,7 +191,7 @@ export const SkillDnaView: React.FC<SkillDnaViewProps> = ({ onBookMatch }) => {
     return { cx, cy, maxR, teachPoly, learnPoly, axesMeta };
   }, [radarValues]);
 
-  // Direct Mutual Swap Matches: Peers who teach what currentMember wants AND want what currentMember teaches!
+  // Direct Mutual Swap Matches prioritized by overlap with currentMember.wantsToLearnTags
   const mutualMatches = useMemo(() => {
     return state.members
       .filter((m) => m.id !== currentMember.id)
@@ -87,13 +199,43 @@ export const SkillDnaView: React.FC<SkillDnaViewProps> = ({ onBookMatch }) => {
         const peerOpenOffers = state.offers.filter(
           (o) => o.mentorId === peer.id && getOfferOpenSlots(o).length > 0
         );
+        // Prefer an offer matching currentMember's learning targets
+        const matchedOffer =
+          peerOpenOffers.find((o) =>
+            currentMember.wantsToLearnTags.some((want) => {
+              const token = want.toLowerCase().split(/\s+/)[0];
+              return (
+                token &&
+                (o.title.toLowerCase().includes(token) ||
+                  o.category.toLowerCase().includes(token) ||
+                  o.tags.some((t) => t.toLowerCase().includes(token)))
+              );
+            })
+          ) ??
+          peerOpenOffers[0] ??
+          null;
+
+        const isGoalMatch =
+          matchedOffer !== null &&
+          currentMember.wantsToLearnTags.some((want) => {
+            const token = want.toLowerCase().split(/\s+/)[0];
+            return (
+              token &&
+              (matchedOffer.title.toLowerCase().includes(token) ||
+                matchedOffer.category.toLowerCase().includes(token) ||
+                matchedOffer.tags.some((t) => t.toLowerCase().includes(token)))
+            );
+          });
+
         return {
           peer,
-          topOffer: peerOpenOffers[0] ?? null,
+          topOffer: matchedOffer,
+          isGoalMatch,
         };
       })
-      .filter((item) => item.topOffer !== null);
-  }, [state.members, state.offers, currentMember.id]);
+      .filter((item) => item.topOffer !== null)
+      .sort((a, b) => Number(b.isGoalMatch) - Number(a.isGoalMatch));
+  }, [state.members, state.offers, currentMember.id, currentMember.wantsToLearnTags]);
 
   return (
     <div className="space-y-7">
@@ -106,23 +248,72 @@ export const SkillDnaView: React.FC<SkillDnaViewProps> = ({ onBookMatch }) => {
               <Dna className="h-3.5 w-3.5" /> Personal Skill DNA Profile
             </span>
             <h1 className="mt-1.5 text-2xl font-extrabold text-[#252039] dark:text-white">
-              {currentMember.name} <span className="text-sm font-semibold text-[#77738A]">{currentMember.handle}</span>
+              {currentMember.name}{' '}
+              <span className="text-sm font-semibold text-[#77738A]">{currentMember.handle}</span>
             </h1>
             <p className="text-xs font-medium text-[#77738A] dark:text-slate-300">
               {currentMember.major} · {currentMember.year}
             </p>
+            {!isEditing && (
+              <p className="mt-1.5 max-w-xl text-xs text-[#77738A] dark:text-slate-300">
+                {currentMember.bio}
+              </p>
+            )}
           </div>
         </div>
 
-        <div className="rounded-2xl bg-[#F8F7FC] px-5 py-3.5 dark:bg-[#151029]">
-          <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#77738A] dark:text-slate-400">
-            Reciprocity Role
-          </p>
-          <p className="mt-0.5 text-sm font-extrabold text-[#7955E8] dark:text-[#C7F36B]">
-            Hybrid Mentor & Active Learner
-          </p>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {!isEditing ? (
+            <button
+              type="button"
+              onClick={() => setIsEditing(true)}
+              data-testid="edit-skill-dna-btn"
+              className="inline-flex items-center gap-2 rounded-2xl border border-[#7955E8]/30 bg-[#F0EAFE] px-4 py-2.5 text-xs font-extrabold text-[#33205D] transition hover:bg-[#7955E8] hover:text-white dark:border-[#C7F36B]/30 dark:bg-white/10 dark:text-[#C7F36B]"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              <span>Edit Skill DNA</span>
+            </button>
+          ) : (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCancelEdit}
+                className="rounded-xl border border-[#252039]/15 bg-white px-3.5 py-2 text-xs font-bold text-[#77738A] hover:bg-[#F8F7FC] dark:border-white/15 dark:bg-white/5 dark:text-slate-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveDna}
+                data-testid="save-skill-dna-btn"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#7955E8] px-4 py-2 text-xs font-extrabold text-white shadow-glow hover:bg-[#6340D4]"
+              >
+                <Check className="h-3.5 w-3.5" />
+                <span>Save DNA</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
+
+      {/* Inline Bio Editor when Editing */}
+      {isEditing && (
+        <div className="rounded-3xl border border-[#7955E8]/30 bg-white p-5 shadow-soft dark:border-[#C7F36B]/30 dark:bg-[#1E1736]">
+          <label
+            htmlFor="skill-dna-bio"
+            className="block text-xs font-extrabold uppercase tracking-wider text-[#7955E8] dark:text-[#C7F36B]"
+          >
+            Peer Exchange Bio
+          </label>
+          <input
+            id="skill-dna-bio"
+            type="text"
+            value={draftBio}
+            onChange={(e) => setDraftBio(e.target.value)}
+            className="mt-2 w-full rounded-xl border border-[#252039]/15 bg-[#F8F7FC] px-3.5 py-2.5 text-xs font-medium text-[#252039] focus:border-[#7955E8] focus:outline-none dark:border-white/15 dark:bg-[#130E24] dark:text-white"
+          />
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: SVG Skill Spectrum Radar */}
@@ -136,7 +327,6 @@ export const SkillDnaView: React.FC<SkillDnaViewProps> = ({ onBookMatch }) => {
 
           <div className="mt-4 flex justify-center">
             <svg viewBox="0 0 280 280" className="h-64 w-64">
-              {/* Concentric rings */}
               {[0.33, 0.66, 1].map((scale) => (
                 <circle
                   key={scale}
@@ -150,7 +340,6 @@ export const SkillDnaView: React.FC<SkillDnaViewProps> = ({ onBookMatch }) => {
                 />
               ))}
 
-              {/* Axis spokes & labels */}
               {radarPoints.axesMeta.map((ax) => (
                 <g key={ax.label}>
                   <line
@@ -173,7 +362,6 @@ export const SkillDnaView: React.FC<SkillDnaViewProps> = ({ onBookMatch }) => {
                 </g>
               ))}
 
-              {/* Teaching Polygon */}
               <polygon
                 points={radarPoints.teachPoly}
                 fill="rgba(121, 85, 232, 0.26)"
@@ -181,7 +369,6 @@ export const SkillDnaView: React.FC<SkillDnaViewProps> = ({ onBookMatch }) => {
                 strokeWidth="2.4"
               />
 
-              {/* Learning Polygon */}
               <polygon
                 points={radarPoints.learnPoly}
                 fill="rgba(255, 128, 107, 0.24)"
@@ -204,23 +391,65 @@ export const SkillDnaView: React.FC<SkillDnaViewProps> = ({ onBookMatch }) => {
         {/* Right: Superpowers vs Curiosity + Peer Swap Matches */}
         <div className="space-y-6 lg:col-span-7">
           <div className="grid gap-4 sm:grid-cols-2">
+            {/* Teaching Tags Card */}
             <div className="rounded-3xl bg-[#33205D] p-6 text-white shadow-soft">
               <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#C7F36B]">
                 <Zap className="h-3.5 w-3.5" /> What I Teach
               </span>
               <h3 className="mt-2 text-lg font-extrabold">Credit-Earning Strengths</h3>
+
               <div className="mt-4 flex flex-wrap gap-2">
-                {currentMember.teachesTags.map((tag) => (
+                {(isEditing ? draftTeaches : currentMember.teachesTags).map((tag) => (
                   <span
                     key={tag}
-                    className="rounded-xl bg-white/12 px-3 py-1.5 text-xs font-bold text-white"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-white/12 px-3 py-1.5 text-xs font-bold text-white"
                   >
-                    {tag}
+                    <span>{tag}</span>
+                    {isEditing && (
+                      <button
+                        type="button"
+                        aria-label={`Remove ${tag}`}
+                        onClick={() =>
+                          setDraftTeaches((prev) => prev.filter((t) => t !== tag))
+                        }
+                        className="rounded-full p-0.5 text-white/75 hover:bg-white/20 hover:text-white"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
                   </span>
                 ))}
               </div>
+
+              {isEditing && (
+                <div className="mt-3 flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    aria-label="Add teaching skill"
+                    placeholder="Add skill you teach..."
+                    value={newTeachInput}
+                    onChange={(e) => setNewTeachInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddTeachTag();
+                      }
+                    }}
+                    className="w-full rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs text-white placeholder-white/55 focus:border-[#C7F36B] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddTeachTag}
+                    aria-label="Confirm add teaching skill"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#C7F36B] text-[#252039]"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
             </div>
 
+            {/* Learning Targets Card */}
             <div className="rounded-3xl border border-[#FF806B]/30 bg-[#FFF0ED] p-6 dark:border-[#FF806B]/30 dark:bg-[#2A1B2E]">
               <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#B93824] dark:text-[#FFA596]">
                 <Sparkles className="h-3.5 w-3.5" /> What I Want to Master
@@ -228,16 +457,56 @@ export const SkillDnaView: React.FC<SkillDnaViewProps> = ({ onBookMatch }) => {
               <h3 className="mt-2 text-lg font-extrabold text-[#252039] dark:text-white">
                 Next Learning Targets
               </h3>
+
               <div className="mt-4 flex flex-wrap gap-2">
-                {currentMember.wantsToLearnTags.map((tag) => (
+                {(isEditing ? draftWants : currentMember.wantsToLearnTags).map((tag) => (
                   <span
                     key={tag}
-                    className="rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-[#B93824] shadow-sm dark:bg-white/10 dark:text-[#FFC1B8]"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-[#B93824] shadow-sm dark:bg-white/10 dark:text-[#FFC1B8]"
                   >
-                    {tag}
+                    <span>{tag}</span>
+                    {isEditing && (
+                      <button
+                        type="button"
+                        aria-label={`Remove ${tag}`}
+                        onClick={() =>
+                          setDraftWants((prev) => prev.filter((t) => t !== tag))
+                        }
+                        className="rounded-full p-0.5 text-[#B93824]/70 hover:bg-[#FF806B]/20 hover:text-[#B93824] dark:text-[#FFC1B8]"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
                   </span>
                 ))}
               </div>
+
+              {isEditing && (
+                <div className="mt-3 flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    aria-label="Add learning target"
+                    placeholder="Add skill to learn..."
+                    value={newWantInput}
+                    onChange={(e) => setNewWantInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddWantTag();
+                      }
+                    }}
+                    className="w-full rounded-xl border border-[#FF806B]/35 bg-white px-3 py-1.5 text-xs text-[#252039] placeholder-[#77738A] focus:border-[#7955E8] focus:outline-none dark:bg-white/10 dark:text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddWantTag}
+                    aria-label="Confirm add learning target"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#FF806B] text-white"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
@@ -250,11 +519,11 @@ export const SkillDnaView: React.FC<SkillDnaViewProps> = ({ onBookMatch }) => {
               </h2>
             </div>
             <p className="mt-1 text-xs text-[#77738A] dark:text-slate-400">
-              Classmates with open 1-on-1 slots in areas complementary to your Skill DNA.
+              Classmates with open 1-on-1 slots dynamically matched to your Skill DNA targets.
             </p>
 
             <div className="mt-4 space-y-3">
-              {mutualMatches.map(({ peer, topOffer }) => (
+              {mutualMatches.map(({ peer, topOffer, isGoalMatch }) => (
                 <div
                   key={peer.id}
                   className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#F8F7FC] p-4 dark:bg-[#151029]"
@@ -262,10 +531,17 @@ export const SkillDnaView: React.FC<SkillDnaViewProps> = ({ onBookMatch }) => {
                   <div className="flex items-center gap-3 min-w-0">
                     <MemberAvatar member={peer} size="md" />
                     <div className="min-w-0">
-                      <p className="text-sm font-extrabold text-[#252039] dark:text-white">
-                        {peer.name}{' '}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="text-sm font-extrabold text-[#252039] dark:text-white">
+                          {peer.name}
+                        </p>
                         <span className="text-xs font-medium text-[#77738A]">· {peer.major}</span>
-                      </p>
+                        {isGoalMatch && (
+                          <span className="rounded-full bg-[#F0EAFE] px-2 py-0.5 text-[10px] font-extrabold text-[#7955E8] dark:bg-[#7955E8]/25 dark:text-[#C7F36B]">
+                            DNA Match
+                          </span>
+                        )}
+                      </div>
                       {topOffer && (
                         <p className="truncate text-xs text-[#7955E8] dark:text-[#C7F36B]">
                           Open offer: {topOffer.title}

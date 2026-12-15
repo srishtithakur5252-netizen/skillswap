@@ -57,7 +57,7 @@ export function createInitialSeedState(referenceNow: Date = new Date()): Platfor
       startingCredits: APP_CONFIG.STARTING_CREDITS, // 10
       teachesTags: ['Java & Spring', 'DSA Patterns', 'Git Workflows'],
       wantsToLearnTags: ['Figma UI/UX', 'Public Speaking', 'DaVinci Editing'],
-      campusBadge: 'Fresh Balance · 10 Cr',
+      campusBadge: 'Systems & Backend Lead',
     },
     {
       id: 'mem-maya',
@@ -540,6 +540,8 @@ export function createInitialSeedState(referenceNow: Date = new Date()): Platfor
         },
       ],
       slots: [
+        // Past unbooked slot (started 40m ago) so past-slot booking block can also be tested directly in the UI
+        makeSlot('slt-esp-past', dMinus40m, 30),
         makeSlot('slt-esp-1', dPlus4h, 30),
         makeSlot('slt-esp-2', dDay1A, 30),
         makeSlot('slt-esp-3', dDay3B, 30),

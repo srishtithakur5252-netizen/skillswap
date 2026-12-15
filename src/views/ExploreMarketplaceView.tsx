@@ -139,6 +139,13 @@ export const ExploreMarketplaceView: React.FC<ExploreMarketplaceViewProps> = ({
     [state.offers, selectedOfferId]
   );
 
+  // Close open booking modal cleanly whenever the user switches demo members
+  useEffect(() => {
+    setSelectedOfferId(null);
+    setConfirmedBooking(null);
+    setBookingError(null);
+  }, [currentMember.id]);
+
   const openOfferModal = (offer: SkillOffer) => {
     setSelectedOfferId(offer.id);
     const firstOpen = getOfferOpenSlots(offer)[0];
@@ -340,13 +347,17 @@ export const ExploreMarketplaceView: React.FC<ExploreMarketplaceViewProps> = ({
           Showing <span className="text-[#252039] dark:text-white">{filteredOffers.length}</span> of{' '}
           {state.offers.length} skill offers
         </p>
-        {(searchQuery || selectedCategory !== 'All' || selectedLevel !== 'All') && (
+        {(searchQuery ||
+          selectedCategory !== 'All' ||
+          selectedLevel !== 'All' ||
+          sortBy !== 'recommended') && (
           <button
             type="button"
             onClick={() => {
               setSearchQuery('');
               setSelectedCategory('All');
               setSelectedLevel('All');
+              setSortBy('recommended');
             }}
             className="text-xs font-extrabold text-[#7955E8] hover:underline dark:text-[#C7F36B]"
           >

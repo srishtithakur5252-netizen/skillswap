@@ -844,3 +844,58 @@ export function addMember(
     },
   };
 }
+
+export function updateMemberSkillDna(
+  state: PlatformState,
+  params: {
+    memberId: string;
+    bio: string;
+    teachesTags: string[];
+    wantsToLearnTags: string[];
+  }
+): { state: PlatformState; result: ActionResult<Member> } {
+  const member = state.members.find((m) => m.id === params.memberId);
+  if (!member) {
+    return {
+      state,
+      result: { ok: false, code: 'NOT_FOUND', message: 'Member profile was not found.' },
+    };
+  }
+
+  const cleanTeaches = Array.from(
+    new Set(params.teachesTags.map((t) => t.trim()).filter(Boolean))
+  ).slice(0, 8);
+  const cleanWants = Array.from(
+    new Set(params.wantsToLearnTags.map((t) => t.trim()).filter(Boolean))
+  ).slice(0, 8);
+
+  if (cleanTeaches.length === 0 || cleanWants.length === 0) {
+    return {
+      state,
+      result: {
+        ok: false,
+        code: 'VALIDATION_ERROR',
+        message: 'Skill DNA requires at least one teaching strength and one learning target.',
+      },
+    };
+  }
+
+  const updatedMember: Member = {
+    ...member,
+    bio: params.bio.trim() || member.bio,
+    teachesTags: cleanTeaches,
+    wantsToLearnTags: cleanWants,
+  };
+
+  return {
+    state: {
+      ...state,
+      members: state.members.map((m) => (m.id === member.id ? updatedMember : m)),
+    },
+    result: {
+      ok: true,
+      message: `Updated ${updatedMember.name}'s Skill DNA (${cleanTeaches.length} teaching · ${cleanWants.length} learning).`,
+      data: updatedMember,
+    },
+  };
+}

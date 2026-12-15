@@ -11,6 +11,7 @@ import {
   getMemberBalance,
   getMemberLedger,
   rateCompletedSession,
+  updateMemberSkillDna,
 } from '../lib/engine';
 import {
   ActionResult,
@@ -65,10 +66,25 @@ interface SkillSwapContextValue {
     slotStartTimes: string[];
     tags?: string[];
   }) => ActionResult<SkillOffer>;
+  updateSkillDna: (params: {
+    bio: string;
+    teachesTags: string[];
+    wantsToLearnTags: string[];
+  }) => ActionResult<Member>;
   resetDemoData: () => void;
 }
 
 const SkillSwapContext = createContext<SkillSwapContextValue | null>(null);
+
+function sanitizePersistedState(parsed: PlatformState): PlatformState {
+  // Migrate any stale hardcoded "Fresh Balance · 10 Cr" badge in older localStorage snapshots
+  const cleanedMembers = parsed.members.map((m) =>
+    m.campusBadge && m.campusBadge.toLowerCase().includes('fresh balance')
+      ? { ...m, campusBadge: 'Systems & Backend Lead' }
+      : m
+  );
+  return { ...parsed, members: cleanedMembers };
+}
 
 function loadPersistedState(): PlatformState {
   try {
@@ -83,7 +99,7 @@ function loadPersistedState(): PlatformState {
         Array.isArray(parsed.bookings) &&
         Array.isArray(parsed.ledger)
       ) {
-        return parsed;
+        return sanitizePersistedState(parsed);
       }
     }
   } catch {
@@ -339,6 +355,31 @@ export const SkillSwapProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [state, currentMember.id, pushToast]
   );
 
+  const updateSkillDna = useCallback(
+    (params: { bio: string; teachesTags: string[]; wantsToLearnTags: string[] }) => {
+      const { state: next, result } = updateMemberSkillDna(state, {
+        memberId: currentMember.id,
+        ...params,
+      });
+      if (result.ok) {
+        setState(next);
+        pushToast({
+          type: 'success',
+          title: 'Skill DNA Updated',
+          message: result.message,
+        });
+      } else {
+        pushToast({
+          type: 'error',
+          title: 'Could Not Update Skill DNA',
+          message: result.message,
+        });
+      }
+      return result;
+    },
+    [state, currentMember.id, pushToast]
+  );
+
   const resetDemoData = useCallback(() => {
     const fresh = createInitialSeedState(new Date());
     setState(fresh);
@@ -376,6 +417,7 @@ export const SkillSwapProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     completeSession,
     rateSession,
     publishOffer,
+    updateSkillDna,
     resetDemoData,
   };
 

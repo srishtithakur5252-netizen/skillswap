@@ -76,6 +76,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigate }) => {
               <span className="rounded-full bg-[#C7F36B] px-3 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-[#252039]">
                 {currentMember.campusBadge}
               </span>
+              <span
+                data-testid="overview-live-balance-pill"
+                className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/12 px-3 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-[#C7F36B]"
+              >
+                <Wallet className="h-3 w-3" />
+                Live Balance · {currentBalance} {currentBalance === 1 ? 'Cr' : 'Cr'}
+              </span>
               <span className="text-xs font-semibold text-white/75">
                 {currentMember.major} · {currentMember.year}
               </span>
